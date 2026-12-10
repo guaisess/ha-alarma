@@ -1,4 +1,4 @@
-// Versión 2026.11.18
+// Versión 2026.12.1
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -60,9 +60,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
       if (action == 'arm') {
-        _confirm('arm', 'Armar', kRed, Icons.lock_rounded, warning: _robotWarning());
+        _confirmOption(kArmOptions.first, arm: true);
       } else if (action == 'disarm') {
-        _confirm('disarm', 'Desarmar', kGreen, Icons.lock_open_rounded);
+        _confirmOption(kDisarmOptions.first, arm: false);
       }
     });
   }
@@ -183,13 +183,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              _controller.armZone(z.def).catchError((e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('❌ No se pudo armar la zona'),
-                      backgroundColor: kRed));
-                }
-              });
+              _controller.armZone(z.def).catchError(_mostrarError);
             },
             child: const Text('Armar', style: TextStyle(color: kRed)),
           ),
@@ -199,14 +193,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// Aviso si hay zonas desarmadas por robots (el armado completo puede quedarse en "Armando")
-  String? _robotWarning() {
-    final rz = _controller.robotZones;
+  String? _robotWarning([List<String>? ids]) {
+    final rz = _controller.robotZones
+        .where((z) => ids == null || ids.contains(z.def.entityId));
     if (rz.isEmpty) return null;
     return '🤖 Desarmada por robot: ${rz.map((z) => z.def.label).join(', ')}. '
-           'El armado completo puede quedarse en "Armando" hasta que termine la limpieza.';
+           'El armado puede quedarse en "Armando" hasta que termine la limpieza.';
   }
 
-  void _confirm(String action, String label, Color color, IconData icon, {String? warning}) {
+  void _mostrarError(Object e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('❌ ${e is StateError ? e.message : 'Error al ejecutar la acción'}'),
+        backgroundColor: kRed));
+  }
+
+  /// Confirmación de un botón de armado o desarmado por zonas
+  void _confirmOption(ZoneOption o, {required bool arm}) {
+    // Armar no desarma las zonas excluidas: se avisa de las que siguen armadas
+    final siguen = !arm ? '' : _controller.zones
+        .where((z) => !o.zones.contains(z.def.entityId) && z.state != AlarmState.disarmed)
+        .map((z) => z.def.label).join(', ');
+    final avisos = [
+      if (siguen.isNotEmpty) '⚠️ Seguirá armada: $siguen. Para desarmarla usa "Desarmar".',
+      if (arm) ?_robotWarning(o.zones),
+    ];
+    _confirm(o.title, arm ? kRed : kGreen, o.icon,
+        () => _controller.applyZones(o.zones, arm: arm),
+        warning: avisos.isEmpty ? null : avisos.join('\n'));
+  }
+
+  /// Fila de botones por zonas; sin las zonas cargadas solo queda el total
+  Widget _fila(String titulo, List<ZoneOption> opciones, {required bool arm}) {
+    final c = _controller;
+    final todas = c.zones.length == kZones.length;
+    final visibles = todas ? opciones : opciones.take(1).toList();
+    final armadas = {for (final z in c.zones)
+      if (z.state != AlarmState.disarmed) z.def.entityId};
+
+    bool activo(ZoneOption o) {
+      if (!todas) return false;
+      if (arm) return armadas.length == o.zones.length && armadas.containsAll(o.zones);
+      return o.zones.length == kZones.length && armadas.isEmpty;
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(titulo, style: const TextStyle(color: kSubtext, fontSize: 12, letterSpacing: 1.2)),
+      const SizedBox(height: 8),
+      Row(children: [
+        for (final o in visibles) ...[
+          if (o != visibles.first) const SizedBox(width: 8),
+          Expanded(child: _ArmModeChip(
+            label: o.label,
+            icon: o.icon,
+            color: arm ? kRed : kGreen,
+            active: activo(o),
+            // Sin nada que hacer, el botón no responde
+            busy: c.actionBusy || (todas && c.pendingZones(o.zones, arm: arm).isEmpty),
+            onTap: () => _confirmOption(o, arm: arm),
+          )),
+        ],
+      ]),
+    ]);
+  }
+
+  void _confirm(String label, Color color, IconData icon, Future<void> Function() orden, {String? warning}) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -250,14 +301,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Expanded(child: ElevatedButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  _controller.execute(action).catchError((e) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('❌ Error al ejecutar la acción'),
-                            backgroundColor: kRed));
-                    }
-                  });
+                  orden().catchError(_mostrarError);
                 },
                 style: ElevatedButton.styleFrom(
                     backgroundColor: color.withValues(alpha: 0.2),
@@ -294,12 +338,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final subtextColor = isDark ? kSubtext : const Color(0xFF64748b);
 
     final c     = _controller;
-    final data  = c.stateData;
+    final data  = c.viewData;
     final state = data?.state ?? AlarmState.unknown;
     final info  = stateInfo[state]!;
-    final color = info['color'] as Color;
+    final color = c.partial ? kOrange : info['color'] as Color;
     final icon  = info['icon'] as IconData;
-    final label = info['label'] as String;
+    final label = c.partial ? 'Armada parcial' : info['label'] as String;
     final isLoading = c.loading && data == null;
     final hasError  = c.error != null && data == null;
 
@@ -397,30 +441,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ]),
                       ),
                       const SizedBox(height: 32),
-                      Row(children: [
-                        Expanded(child: ActionButton(
-                          label: 'Desarmar',
-                          icon: Icons.lock_open_rounded,
-                          color: kGreen,
-                          active: state == AlarmState.disarmed,
-                          busy: c.actionBusy,
-                          onTap: () => _confirm('disarm', 'Desarmar',
-                              kGreen, Icons.lock_open_rounded),
-                        )),
-                        const SizedBox(width: 16),
-                        Expanded(child: ActionButton(
-                          label: 'Armar',
-                          icon: Icons.lock_rounded,
-                          color: kRed,
-                          active: state == AlarmState.armedAway,
-                          busy: c.actionBusy,
-                          onTap: () => _confirm('arm', 'Armar',
-                              kRed, Icons.lock_rounded, warning: _robotWarning()),
-                        )),
-                      ]),
+                      _fila('ARMAR', kArmOptions, arm: true),
+                      const SizedBox(height: 18),
+                      _fila('DESARMAR', kDisarmOptions, arm: false),
                       if (c.showArmModes && state == AlarmState.disarmed) ...[
                         const SizedBox(height: 12),
-                        _ArmModesRow(controller: c, onConfirm: _confirm),
+                        _ArmModesRow(controller: c, onConfirm: (action, label, color, icon) =>
+                            _confirm(label, color, icon, () => _controller.execute(action))),
                       ],
                       if (state == AlarmState.arming && _robotWarning() != null) ...[
                         const SizedBox(height: 16),
@@ -482,7 +509,7 @@ class _ArmModeChip extends StatelessWidget {
   final String  label;
   final IconData icon;
   final Color   color;
-  final bool    busy;
+  final bool    busy, active;
   final VoidCallback onTap;
 
   const _ArmModeChip({
@@ -491,6 +518,7 @@ class _ArmModeChip extends StatelessWidget {
     required this.color,
     required this.busy,
     required this.onTap,
+    this.active = false,
   });
 
   @override
@@ -501,9 +529,10 @@ class _ArmModeChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
+          color: color.withValues(alpha: active ? 0.25 : 0.08),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
+          border: Border.all(
+              color: active ? color : color.withValues(alpha: 0.3), width: active ? 2 : 1),
         ),
         child: Column(children: [
           Icon(icon, color: color, size: 22),

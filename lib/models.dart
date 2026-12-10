@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.1
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,6 +68,16 @@ class ZoneDef {
   const ZoneDef({
     required this.entityId, required this.label, required this.short,
     required this.icon, this.autoFlagEntity,
+  });
+}
+
+/// Botón de armado o desarmado: las zonas sobre las que actúa
+class ZoneOption {
+  final String   label, title; // texto del botón y de la confirmación
+  final IconData icon;
+  final List<String> zones;
+  const ZoneOption({
+    required this.label, required this.title, required this.icon, required this.zones,
   });
 }
 

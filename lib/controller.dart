@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.1
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
@@ -50,6 +50,50 @@ class AlarmController extends ChangeNotifier {
   Map<String, dynamic> _attrs(String id) =>
       _zoneRaw[id]?['attributes'] as Map<String, dynamic>? ?? const {};
 
+  static const _armados = {
+    AlarmState.armedAway, AlarmState.armedHome, AlarmState.armedNight,
+    AlarmState.armedCustomBypass,
+  };
+
+  /// Estados de las zonas, o null si falta alguna por conocer
+  Set<AlarmState>? get _estadosZonas {
+    final zs = zones;
+    if (zs.length < kZones.length || zs.any((z) => z.state == AlarmState.unknown)) return null;
+    return {for (final z in zs) z.state};
+  }
+
+  /// Unas zonas armadas y otras no
+  bool get partial {
+    final e = _estadosZonas;
+    return e != null && e.contains(AlarmState.disarmed) && e.any(_armados.contains) &&
+        !e.any((s) => s == AlarmState.triggered || s == AlarmState.pending || s == AlarmState.arming);
+  }
+
+  /// Estado a mostrar. Alarmo no actualiza la alarma general cuando las zonas
+  /// están mezcladas, así que se deduce de las zonas; sin ellas, el general.
+  AlarmStateData? get viewData {
+    final master = _stateData;
+    final e = _estadosZonas;
+    if (master == null || e == null) return master;
+    final estado = [AlarmState.triggered, AlarmState.pending, AlarmState.arming]
+            .where(e.contains).firstOrNull ??
+        e.where(_armados.contains).firstOrNull ??
+        AlarmState.disarmed;
+    if (estado == master.state) return master;
+    final zona = zones.firstWhere((z) => z.state == estado);
+    return parseStateData(_zoneRaw[zona.def.entityId]!); // trae su cuenta atrás
+  }
+
+  /// Zonas de `ids` sobre las que aún hay que actuar
+  List<String> pendingZones(List<String> ids, {required bool arm}) {
+    final estados = {for (final z in zones) z.def.entityId: z.state};
+    return ids.where((id) {
+      final s = estados[id];
+      if (s == null || s == AlarmState.unknown) return true;
+      return arm ? s == AlarmState.disarmed : s != AlarmState.disarmed;
+    }).toList();
+  }
+
   /// Nombres legibles de sensores ya consultados
   Map<String, String> get sensorNames => _sensorNames;
 
@@ -64,7 +108,7 @@ class AlarmController extends ChangeNotifier {
             robot: d.autoFlagEntity != null && _zoneRaw[d.autoFlagEntity]?['state'] == 'on');
       } else if (d.autoFlagEntity == id && nuevo == 'on') {
         HistoryService.markRobot(d.label);
-        final m = _stateData?.state;
+        final m = viewData?.state;
         if (m == AlarmState.arming || m == AlarmState.armedAway || m == AlarmState.armedHome ||
             m == AlarmState.armedNight || m == AlarmState.armedCustomBypass) {
           _aviso = '🤖 ${d.label} desarmada: el robot estaba limpiando';
@@ -75,7 +119,7 @@ class AlarmController extends ChangeNotifier {
 
   /// Resumen para el widget: solo zonas que difieren de la maestra
   String _zonesSummary() {
-    final master = _stateData?.state;
+    final master = viewData?.state;
     return zones
         .where((z) => z.state != master && z.state != AlarmState.unknown)
         .map((z) => '${z.autoDisarmed ? '🤖 ' : ''}${z.def.short} '
@@ -84,8 +128,8 @@ class AlarmController extends ChangeNotifier {
   }
 
   void _pushWidget() {
-    final s = _stateData?.state;
-    if (s != null) WidgetService.update(s, zones: _zonesSummary());
+    final s = viewData?.state;
+    if (s != null) WidgetService.update(s, zones: _zonesSummary(), partial: partial);
   }
 
   /// Consulta una sola vez el nombre de los sensores abiertos/anulados nuevos
@@ -182,6 +226,7 @@ class AlarmController extends ChangeNotifier {
     final antes = _zoneRaw[id];
     _zoneRaw = {..._zoneRaw, id: s};
     _registrarZona(id, antes, s);
+    _updateCountdownTimer(viewData);
     notifyListeners();
     _pushWidget();
     _loadSensorNames();
@@ -201,20 +246,64 @@ class AlarmController extends ChangeNotifier {
     for (final e in nuevo.entries) {
       _registrarZona(e.key, antes[e.key], e.value);
     }
+    _updateCountdownTimer(viewData);
     notifyListeners();
     _pushWidget();
     _loadSensorNames();
   }
 
   /// Arma una zona que no se rearmó sola tras la limpieza del robot
-  Future<void> armZone(ZoneDef zone) async {
+  Future<void> armZone(ZoneDef zone) => applyZones([zone.entityId], arm: true);
+
+  /// Arma o desarma las zonas indicadas. Armar nunca desarma las demás.
+  Future<void> applyZones(List<String> ids, {required bool arm}) => _ejecutar(() async {
+    final svc = HaService(_config!);
+    final total = ids.length == kZones.length;
+    final general = _stateData?.state;
+    // La alarma general solo acepta la orden en ciertos estados; usarla cuando
+    // se puede mantiene sus avisos de Alarmo
+    if (total && arm && general == AlarmState.disarmed) {
+      await svc.armAway();
+    } else {
+      if (total && !arm && general != AlarmState.disarmed) {
+        await svc.disarm();
+        await _esperarYRefrescar();
+      }
+      final pendientes = pendingZones(ids, arm: arm);
+      if (pendientes.isNotEmpty) {
+        arm ? await svc.armZones(pendientes) : await svc.disarmZones(pendientes);
+      }
+    }
+    await _esperarYRefrescar();
+    _comprobar(ids, arm: arm);
+  });
+
+  /// HA responde "correcto" aunque Alarmo rechace la orden: se mira el resultado
+  void _comprobar(List<String> ids, {required bool arm}) {
+    final fallidas = zones.where((z) => ids.contains(z.def.entityId) &&
+        (arm ? z.state == AlarmState.disarmed : z.state != AlarmState.disarmed)).toList();
+    if (fallidas.isEmpty) return;
+    final nombres = fallidas.map((z) => z.def.label).join(', ');
+    final abiertos = {for (final z in fallidas) ...z.openSensors}
+        .map((i) => _sensorNames[i]?.isNotEmpty == true ? _sensorNames[i]! : i)
+        .join(', ');
+    throw StateError(arm
+        ? 'No se pudo armar: $nombres${abiertos.isEmpty ? '' : ' (abiertos: $abiertos)'}'
+        : 'No se pudo desarmar: $nombres (revisa el código)');
+  }
+
+  Future<void> _esperarYRefrescar() async {
+    await Future.delayed(const Duration(milliseconds: 800));
+    await _refresh();
+    await _refreshZones();
+  }
+
+  Future<void> _ejecutar(Future<void> Function() orden) async {
     _actionBusy = true;
     notifyListeners();
     try {
-      await HaService(_config!).armZone(zone.entityId);
+      await orden();
       await FeedbackService.confirm();
-      await Future.delayed(const Duration(milliseconds: 800));
-      await _refreshZones();
     } catch (e) {
       await FeedbackService.error();
       rethrow;
@@ -231,7 +320,7 @@ class AlarmController extends ChangeNotifier {
     _stateData = data;
     _lastFetch = DateTime.now();
     _error = null;
-    _updateCountdownTimer(data);
+    _updateCountdownTimer(viewData);
     _pushWidget();
     StateCache.save(data);
     notifyListeners();
@@ -264,7 +353,7 @@ class AlarmController extends ChangeNotifier {
           _lastFetch = DateTime.now();
           _loading   = false;
           _error     = null;
-          _updateCountdownTimer(data);
+          _updateCountdownTimer(viewData);
           _pushWidget();
           StateCache.save(data);
           notifyListeners();
@@ -286,39 +375,26 @@ class AlarmController extends ChangeNotifier {
     }
   }
 
-  void _updateCountdownTimer(AlarmStateData data) {
+  void _updateCountdownTimer(AlarmStateData? data) {
     _countdownTimer?.cancel();
-    if (data.hasCountdown) {
+    if (data != null && data.hasCountdown) {
       _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         notifyListeners();
-        if (_stateData?.remaining == 0) _countdownTimer?.cancel();
+        if ((viewData?.remaining ?? 0) == 0) _countdownTimer?.cancel();
       });
     }
   }
 
-  Future<void> execute(String action) async {
-    _actionBusy = true;
-    notifyListeners();
-    try {
-      final svc = HaService(_config!);
-      switch (action) {
-        case 'disarm':        await svc.disarm();        break;
-        case 'arm':           await svc.armAway();       break;
-        case 'arm_home':      await svc.armHome();       break;
-        case 'arm_night':     await svc.armNight();      break;
-        case 'arm_vacation':  await svc.armCustomBypass(); break;
-      }
-      await FeedbackService.confirm();
-      await Future.delayed(const Duration(milliseconds: 800));
-      await _refresh();
-    } catch (e) {
-      await FeedbackService.error();
-      rethrow;
-    } finally {
-      _actionBusy = false;
-      notifyListeners();
+  /// Modos de armado adicionales (Casa, Noche, Vacaciones) sobre la alarma general
+  Future<void> execute(String action) => _ejecutar(() async {
+    final svc = HaService(_config!);
+    switch (action) {
+      case 'arm_home':      await svc.armHome();         break;
+      case 'arm_night':     await svc.armNight();        break;
+      case 'arm_vacation':  await svc.armCustomBypass(); break;
     }
-  }
+    await _esperarYRefrescar();
+  });
 
   Future<void> reloadConfig() async {
     _config = await Config.load();

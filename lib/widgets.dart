@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.1
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
 import 'models.dart';
@@ -95,61 +95,6 @@ class OpenSensorsWarning extends StatelessWidget {
           ]),
         )),
       ]),
-    );
-  }
-}
-
-// ─── Botón de acción ──────────────────────────────────────────
-class ActionButton extends StatelessWidget {
-  final String       label;
-  final IconData     icon;
-  final Color        color;
-  final bool         active, busy;
-  final VoidCallback onTap;
-
-  const ActionButton({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.active,
-    required this.busy,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark  = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? kSurface : Colors.white;
-
-    return GestureDetector(
-      onTap: (busy || active) ? null : onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        decoration: BoxDecoration(
-          color: active ? color.withValues(alpha: 0.18) : bgColor,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-              color: active ? color : color.withValues(alpha: 0.4),
-              width: active ? 2 : 1.5),
-          boxShadow: active
-              ? [BoxShadow(
-                  color: color.withValues(alpha: 0.25),
-                  blurRadius: 18,
-                  spreadRadius: 1)]
-              : [],
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: active ? color : color.withValues(alpha: 0.65), size: 38),
-          const SizedBox(height: 10),
-          Text(label,
-              style: TextStyle(
-                  color: active ? color : kSubtext,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15)),
-        ]),
-      ),
     );
   }
 }

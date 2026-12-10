@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.1
 // Pruebas del controlador: zonas, marcas de robot, resumen del widget, aviso e historial
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,6 +64,23 @@ void main() {
     c.onWsEntityForTest(_marca, _est('off'));
     c.onWsEntityForTest(_marca, _est('on'));
     expect(c.takeAviso(), isNull);
+    c.dispose();
+  });
+
+  test('con zonas mezcladas el estado sale de las zonas, no del general', () {
+    final c = _nuevo(AlarmState.armedAway); // general desfasado
+    c.onWsEntityForTest('alarm_control_panel.perimetro', _est('armed_away'));
+    c.onWsEntityForTest(_pb, _est('disarmed'));
+    c.onWsEntityForTest('alarm_control_panel.planta_alta', _est('disarmed'));
+    expect(c.partial, isTrue);
+    expect(c.viewData!.state, AlarmState.armedAway);
+    expect(c.pendingZones([_pb, 'alarm_control_panel.perimetro'], arm: true), [_pb]);
+    expect(c.pendingZones([_pb, 'alarm_control_panel.perimetro'], arm: false),
+        ['alarm_control_panel.perimetro']);
+
+    c.onWsEntityForTest('alarm_control_panel.perimetro', _est('disarmed'));
+    expect(c.partial, isFalse);
+    expect(c.viewData!.state, AlarmState.disarmed);
     c.dispose();
   });
 

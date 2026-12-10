@@ -8,7 +8,7 @@ Desarrollada por **Alfredo Fernández Badía** · Bargas, Toledo · 2025
 
 ## Características
 
-- ✅ Armar y desarmar con confirmación antes de ejecutar
+- ✅ Armar y desarmar por zonas (completo o parcial) con confirmación antes de ejecutar
 - ✅ Estado en tiempo real vía **WebSocket** (eventos push instantáneos)
 - ✅ Cuenta atrás visual durante el armado y la entrada
 - ✅ Aviso de sensores abiertos que bloquean el armado
@@ -233,6 +233,11 @@ Uso personal. Todos los derechos reservados © Alfredo Fernández Badía, 2025.
 ---
 
 ## 📋 Historial de versiones
+
+### v2026.12.1
+- Botones de armado: Completo, Sin arriba, Sin abajo y Sin las dos (solo perímetro)
+- Botones de desarmado: Total, Arriba, Abajo y Las dos
+- Estado "Armada parcial" deducido de las zonas; aviso si una zona no se puede armar o desarmar
 
 ### v2026.11.18
 - 🧹 Los sensores abiertos de un armado fallido ya no se quedan en pantalla: tras un armado fallido se ocultan a los 5 minutos (o al volver a armar) y no se muestran en las zonas desarmadas

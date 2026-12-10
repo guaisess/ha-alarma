@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.1
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -101,9 +101,11 @@ class HaService {
     }
   }
 
-  /// Arma una zona concreta (solo para zonas que no se rearmaron solas)
-  Future<void> armZone(String entityId) => _call('alarm_arm_away',
-      config.code.isNotEmpty ? {'code': config.code} : {}, entityId: entityId);
+  /// Arma o desarma zonas concretas en una sola llamada
+  Future<void> armZones(List<String> ids) => _call('alarm_arm_away',
+      config.code.isNotEmpty ? {'code': config.code} : {}, entityIds: ids);
+  Future<void> disarmZones(List<String> ids) =>
+      _call('alarm_disarm', {'code': config.code}, entityIds: ids);
 
   Future<void> disarm()  => _call('alarm_disarm',  {'code': config.code});
   Future<void> armAway() => _call('alarm_arm_away', {});
@@ -111,9 +113,9 @@ class HaService {
   Future<void> armNight() => _call('alarm_arm_night', {});
   Future<void> armCustomBypass() => _call('alarm_arm_custom_bypass', {});
 
-  Future<void> _call(String service, Map<String, dynamic> extra, {String? entityId}) async {
+  Future<void> _call(String service, Map<String, dynamic> extra, {List<String>? entityIds}) async {
     final uri  = Uri.parse('${config.url}/api/services/alarm_control_panel/$service');
-    final body = jsonEncode({'entity_id': entityId ?? config.entityId, ...extra});
+    final body = jsonEncode({'entity_id': entityIds ?? config.entityId, ...extra});
     final res  = await http.post(uri, headers: _headers, body: body).timeout(_timeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception('HTTP ${res.statusCode}');
@@ -497,14 +499,16 @@ class WidgetService {
     });
   }
 
-  static Future<void> update(AlarmState state, {String zones = ''}) async {
+  static Future<void> update(AlarmState state, {String zones = '', bool partial = false}) async {
     try {
       final now  = DateTime.now();
       final hora = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('widget_state_label', _labels[state] ?? '—');
-      await prefs.setString('widget_state_key',   state.name);
+      await prefs.setString('widget_state_label', partial ? 'Armada parcial' : _labels[state] ?? '—');
+      // El armado parcial usa el color naranja del modo Casa
+      await prefs.setString('widget_state_key',
+          partial ? AlarmState.armedHome.name : state.name);
       await prefs.setString('widget_updated_at',  hora);
       await prefs.setString('widget_zones',       zones);
       await prefs.setInt('widget_updated_ms',     now.millisecondsSinceEpoch);

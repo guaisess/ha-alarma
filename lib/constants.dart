@@ -1,4 +1,4 @@
-// Versión 2026.11.18
+// Versión 2026.12.1
 import 'package:material_ui/material_ui.dart';
 import 'models.dart';
 
@@ -21,15 +21,42 @@ const kBackupVersion    = '1.2';
 const kFcmEvent         = 'ha_alarma_registrar_token'; // evento HA que registra el token FCM
 
 // ─── Zonas de Alarmo (informativas) ───────────────────────────
+const kZonaPerimetro = 'alarm_control_panel.perimetro';
+const kZonaAbajo     = 'alarm_control_panel.planta_baja';
+const kZonaArriba    = 'alarm_control_panel.planta_alta';
+
 const kZones = [
-  ZoneDef(entityId: 'alarm_control_panel.perimetro',
+  ZoneDef(entityId: kZonaPerimetro,
       label: 'Perímetro', short: 'Per', icon: Icons.shield_rounded),
-  ZoneDef(entityId: 'alarm_control_panel.planta_baja',
+  ZoneDef(entityId: kZonaAbajo,
       label: 'Planta baja', short: 'PB', icon: Icons.door_front_door_rounded,
       autoFlagEntity: 'input_boolean.robots_alarma_desarmada_auto_planta_baja'),
-  ZoneDef(entityId: 'alarm_control_panel.planta_alta',
+  ZoneDef(entityId: kZonaArriba,
       label: 'Planta alta', short: 'PA', icon: Icons.bed_rounded,
       autoFlagEntity: 'input_boolean.robots_alarma_desarmada_auto_planta_alta'),
+];
+
+// ─── Botones de armado y desarmado ────────────────────────────
+// El primero de cada lista es el total (también lo usan los botones del widget)
+const kArmOptions = [
+  ZoneOption(label: 'Completo', title: 'Armado completo', icon: Icons.lock_rounded,
+      zones: [kZonaPerimetro, kZonaAbajo, kZonaArriba]),
+  ZoneOption(label: 'Sin arriba', title: 'Armar sin la planta de arriba',
+      icon: Icons.door_front_door_rounded, zones: [kZonaPerimetro, kZonaAbajo]),
+  ZoneOption(label: 'Sin abajo', title: 'Armar sin la planta de abajo',
+      icon: Icons.bed_rounded, zones: [kZonaPerimetro, kZonaArriba]),
+  ZoneOption(label: 'Sin las dos', title: 'Armar sin las dos plantas (solo perímetro)',
+      icon: Icons.shield_rounded, zones: [kZonaPerimetro]),
+];
+const kDisarmOptions = [
+  ZoneOption(label: 'Total', title: 'Desarmado total', icon: Icons.lock_open_rounded,
+      zones: [kZonaPerimetro, kZonaAbajo, kZonaArriba]),
+  ZoneOption(label: 'Arriba', title: 'Desarmar la planta de arriba',
+      icon: Icons.bed_rounded, zones: [kZonaArriba]),
+  ZoneOption(label: 'Abajo', title: 'Desarmar la planta de abajo',
+      icon: Icons.door_front_door_rounded, zones: [kZonaAbajo]),
+  ZoneOption(label: 'Las dos', title: 'Desarmar las dos plantas',
+      icon: Icons.home_rounded, zones: [kZonaAbajo, kZonaArriba]),
 ];
 
 // ─── Colores ──────────────────────────────────────────────────
