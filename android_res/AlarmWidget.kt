@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.4
 package es.fernandezbadia.alarmacasa
 
 import android.appwidget.AppWidgetManager
@@ -72,6 +72,18 @@ private fun launchIntent(context: Context): PendingIntent? {
     )
 }
 
+// Pide a Android que redibuje los widgets de ambos tamaños
+fun actualizarWidgets(context: Context) {
+    val manager = AppWidgetManager.getInstance(context)
+    for (clase in listOf(AlarmWidget::class.java, AlarmWidgetWide::class.java)) {
+        context.sendBroadcast(Intent(context, clase).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS,
+                manager.getAppWidgetIds(ComponentName(context, clase)))
+        })
+    }
+}
+
 // ─── Widget 2×2 ───────────────────────────────────────────────
 class AlarmWidget : AppWidgetProvider() {
     override fun onUpdate(
@@ -83,7 +95,6 @@ class AlarmWidget : AppWidgetProvider() {
             val prefs      = getFlutterPrefs(context)
             // SharedPreferences de Flutter añade automáticamente "flutter." al guardar
             val stateLabel = prefs.getString("flutter.widget_state_label", "Alarma Casa") ?: "Alarma Casa"
-            val updatedAt  = prefs.getString("flutter.widget_updated_at",  "") ?: ""
             val stateKey   = prefs.getString("flutter.widget_state_key",   "unknown") ?: "unknown"
             val color      = if (estaViejo(prefs)) android.graphics.Color.parseColor("#94a3b8") else colorForState(stateKey)
             val pending    = launchIntent(context)
@@ -103,18 +114,6 @@ class AlarmWidget : AppWidgetProvider() {
             android.util.Log.e("AlarmWidget", "Error updating widget", e)
         }
     }
-
-    companion object {
-        fun updateAll(context: Context) {
-            val intent = Intent(context, AlarmWidget::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                val ids = AppWidgetManager.getInstance(context)
-                    .getAppWidgetIds(ComponentName(context, AlarmWidget::class.java))
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
-            context.sendBroadcast(intent)
-        }
-    }
 }
 
 // ─── Widget 2×1 ───────────────────────────────────────────────
@@ -127,7 +126,6 @@ class AlarmWidgetWide : AppWidgetProvider() {
         try {
             val prefs      = getFlutterPrefs(context)
             val stateLabel = prefs.getString("flutter.widget_state_label", "Alarma Casa") ?: "Alarma Casa"
-            val updatedAt  = prefs.getString("flutter.widget_updated_at",  "") ?: ""
             val stateKey   = prefs.getString("flutter.widget_state_key",   "unknown") ?: "unknown"
             val color      = if (estaViejo(prefs)) android.graphics.Color.parseColor("#94a3b8") else colorForState(stateKey)
             val pending    = launchIntent(context)
@@ -147,18 +145,6 @@ class AlarmWidgetWide : AppWidgetProvider() {
         } catch (e: Exception) {
             // Si hay error, al menos no crashear - logs irían a logcat
             android.util.Log.e("AlarmWidgetWide", "Error updating widget", e)
-        }
-    }
-
-    companion object {
-        fun updateAll(context: Context) {
-            val intent = Intent(context, AlarmWidgetWide::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                val ids = AppWidgetManager.getInstance(context)
-                    .getAppWidgetIds(ComponentName(context, AlarmWidgetWide::class.java))
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
-            context.sendBroadcast(intent)
         }
     }
 }

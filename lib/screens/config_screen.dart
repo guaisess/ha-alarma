@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // Versión 2026.11.12
@@ -28,7 +28,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   bool         _cargada = false; // guardar antes de cargar borraría token y código
   bool         _showArmModes = false;
   String?      _testResult;
-  AppThemeMode _selectedTheme = AppThemeMode.system;
+  ThemeMode _selectedTheme = ThemeMode.system;
 
   @override
   void initState() {
@@ -46,6 +46,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
       });
     });
     SharedPreferences.getInstance().then((prefs) {
+      if (!mounted) return;
       setState(() {
         _selectedTheme = themeFromString(prefs.getString('app_theme'));
         _showArmModes  = prefs.getBool('show_arm_modes') ?? false;
@@ -72,12 +73,13 @@ class _ConfigScreenState extends State<ConfigScreen> {
     setState(() { _testing = true; _testResult = null; });
     try {
       final d = await HaService(_buildConfig()).getState();
+      if (!mounted) return; // se salió de la pantalla durante la prueba
       setState(() =>
           _testResult = '✅ Conexión OK — Estado: ${stateInfo[d.state]!['label']}');
     } catch (e) {
-      setState(() => _testResult = '❌ Error: $e');
+      if (mounted) setState(() => _testResult = '❌ Error: $e');
     } finally {
-      setState(() => _testing = false);
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -90,14 +92,13 @@ class _ConfigScreenState extends State<ConfigScreen> {
     }
     setState(() => _saving = true);
     await _buildConfig().save();
+    if (!mounted) return;
     AlarmApp.of(context)?.setTheme(_selectedTheme);
     setState(() => _saving = false);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('✅ Configuración guardada'),
-          backgroundColor: kGreen));
-      Navigator.pop(context, true);
-    }
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('✅ Configuración guardada'),
+        backgroundColor: kGreen));
+    Navigator.pop(context, true);
   }
 
   Future<void> _exportBackup() async {
@@ -240,7 +241,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   void dispose() {
     _urlCtrl.dispose(); _tokenCtrl.dispose();
     _entityCtrl.dispose(); _codeCtrl.dispose();
-    _timeoutCtrl.dispose();
+    _timeoutCtrl.dispose(); _deviceCtrl.dispose();
     super.dispose();
   }
 
@@ -278,22 +279,22 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 ThemeOption(
                   icon: Icons.brightness_auto_rounded,
                   label: 'Sistema',
-                  selected: _selectedTheme == AppThemeMode.system,
-                  onTap: () => setState(() => _selectedTheme = AppThemeMode.system),
+                  selected: _selectedTheme == ThemeMode.system,
+                  onTap: () => setState(() => _selectedTheme = ThemeMode.system),
                 ),
                 const SizedBox(width: 10),
                 ThemeOption(
                   icon: Icons.light_mode_rounded,
                   label: 'Claro',
-                  selected: _selectedTheme == AppThemeMode.light,
-                  onTap: () => setState(() => _selectedTheme = AppThemeMode.light),
+                  selected: _selectedTheme == ThemeMode.light,
+                  onTap: () => setState(() => _selectedTheme = ThemeMode.light),
                 ),
                 const SizedBox(width: 10),
                 ThemeOption(
                   icon: Icons.dark_mode_rounded,
                   label: 'Oscuro',
-                  selected: _selectedTheme == AppThemeMode.dark,
-                  onTap: () => setState(() => _selectedTheme = AppThemeMode.dark),
+                  selected: _selectedTheme == ThemeMode.dark,
+                  onTap: () => setState(() => _selectedTheme = ThemeMode.dark),
                 ),
               ]),
             ],
@@ -346,7 +347,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
             children: [
               InputField(
                 ctrl: _timeoutCtrl,
-                label: 'Timeout de conexión (segundos)',
+                label: 'Timeout de conexión ($kTimeoutMin-$kTimeoutMax segundos)',
                 hint: '5',
                 icon: Icons.timer_outlined,
                 keyboardType: TextInputType.number,

@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
@@ -309,7 +309,7 @@ class AlarmController extends ChangeNotifier {
     }
     final nombres = fallidas.map((z) => z.def.label).join(', ');
     final abiertos = {for (final z in fallidas) ...z.openSensors}
-        .map((i) => _sensorNames[i]?.isNotEmpty == true ? _sensorNames[i]! : i)
+        .map((i) => sensorName(i, _sensorNames))
         .join(', ');
     throw StateError(arm
         ? 'No se pudo armar: $nombres${abiertos.isEmpty ? '' : ' (abiertos: $abiertos)'}'

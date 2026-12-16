@@ -1,4 +1,4 @@
-// Versión 2026.11.18
+// Versión 2026.12.4
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
 import 'models.dart';
@@ -17,12 +17,6 @@ class ZonesSection extends StatelessWidget {
     super.key, required this.zones, required this.busy, required this.onArm,
     this.names = const {}, this.highlight,
   });
-
-  String _name(String id) {
-    final n = names[id];
-    if (n != null && n.isNotEmpty) return n;
-    return id.split('.').last.replaceAll('_', ' ');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +60,10 @@ class ZonesSection extends StatelessWidget {
             Text('🤖 Desarmada por robot',
                 style: TextStyle(color: subtext, fontSize: 11)),
           if (z.openSensors.isNotEmpty && z.state != AlarmState.disarmed)
-            Text('⚠️ Abiertos: ${z.openSensors.map(_name).join(', ')}',
+            Text('⚠️ Abiertos: ${z.openSensors.map((s) => sensorName(s, names)).join(', ')}',
                 style: const TextStyle(color: kRed, fontSize: 11)),
           if (z.bypassedSensors.isNotEmpty)
-            Text('Anulados: ${z.bypassedSensors.map(_name).join(', ')}',
+            Text('Anulados: ${z.bypassedSensors.map((s) => sensorName(s, names)).join(', ')}',
                 style: TextStyle(color: subtext, fontSize: 11)),
         ])),
         if (z.canArm)

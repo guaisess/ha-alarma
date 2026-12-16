@@ -1,4 +1,4 @@
-# Versión 2026.12.2
+# Versión 2026.12.4
 # Compila la app como paquete AAB firmado para Google Play (ya no se publica APK suelto).
 name: Build AAB (Google Play)
 
@@ -212,15 +212,6 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: v${{ env.APP_VERSION }}
-          name: v${{ env.APP_VERSION }}
-          files: ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       # El secreto solo se expone a estos dos pasos, no a todo el trabajo (Gradle y plugins incluidos)
       - name: Comprobar credencial de Google Play
         id: play
@@ -239,3 +230,13 @@ jobs:
           releaseFiles: ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
           track: internal
           status: completed
+
+      # Después de Play: si Play rechaza la subida, no se toca el release
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: v${{ env.APP_VERSION }}
+          files: ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

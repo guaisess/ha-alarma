@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 // Pruebas de modelos: estados, zonas, configuración e historial (serialización)
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +56,18 @@ void main() {
         expect(AlarmStateData.fromJson(d.toJson()).state, s);
       }
     });
+  });
+
+  test('themeFromString: valor desconocido o vacío = sistema', () {
+    expect(themeFromString('dark'), ThemeMode.dark);
+    expect(themeFromString('light'), ThemeMode.light);
+    expect(themeFromString(null), ThemeMode.system);
+    expect(themeFromString('otro'), ThemeMode.system);
+  });
+
+  test('sensorName usa el nombre de HA o lo saca del ID', () {
+    expect(sensorName('binary_sensor.puerta_salon', {}), 'Puerta Salon');
+    expect(sensorName('binary_sensor.a', {'binary_sensor.a': 'Ventana'}), 'Ventana');
   });
 
   group('ZoneData.canArm', () {

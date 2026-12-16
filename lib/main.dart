@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.4
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
@@ -64,7 +64,7 @@ class AlarmApp extends StatefulWidget {
 }
 
 class _AlarmAppState extends State<AlarmApp> {
-  AppThemeMode _themeMode = AppThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.system;
 
   @override
   void initState() {
@@ -77,9 +77,9 @@ class _AlarmAppState extends State<AlarmApp> {
     setState(() => _themeMode = themeFromString(prefs.getString('app_theme')));
   }
 
-  Future<void> setTheme(AppThemeMode mode) async {
+  Future<void> setTheme(ThemeMode mode) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('app_theme', themeToString(mode));
+    await prefs.setString('app_theme', mode.name);
     setState(() => _themeMode = mode);
   }
 
@@ -88,7 +88,7 @@ class _AlarmAppState extends State<AlarmApp> {
     return MaterialApp(
       title: 'Alarma',
       debugShowCheckedModeBanner: false,
-      themeMode: toFlutterThemeMode(_themeMode),
+      themeMode: _themeMode,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

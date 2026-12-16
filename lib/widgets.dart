@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
 import 'models.dart';
@@ -54,18 +54,6 @@ class OpenSensorsWarning extends StatelessWidget {
   final Map<String, String> names; // nombres legibles obtenidos de HA
   const OpenSensorsWarning({super.key, required this.sensors, this.names = const {}});
 
-  String _friendlyName(String entityId) {
-    final n = names[entityId];
-    if (n != null && n.isNotEmpty) return n;
-    return entityId
-        .split('.')
-        .last
-        .replaceAll('_', ' ')
-        .split(' ')
-        .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
-        .join(' ');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -90,7 +78,7 @@ class OpenSensorsWarning extends StatelessWidget {
           child: Row(children: [
             const Icon(Icons.circle, color: kRed, size: 6),
             const SizedBox(width: 8),
-            Text(_friendlyName(s),
+            Text(sensorName(s, names),
                 style: const TextStyle(color: kText, fontSize: 13)),
           ]),
         )),

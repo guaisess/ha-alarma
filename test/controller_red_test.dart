@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 // Pruebas del controlador con un Home Assistant simulado: órdenes, errores y orden de llegada
 import 'dart:async';
 import 'dart:convert';
@@ -89,6 +89,61 @@ void main() {
       await expectLater(c.applyZones([kZonaArriba], arm: false),
           throwsA(isA<StateError>().having((e) => e.message, 'mensaje', contains('no se pudo comprobar'))));
     });
+  });
+
+  // Servidor con la alarma general y las tres zonas; una orden a la general las cambia todas
+  Future<List<(String, Map<String, dynamic>)>> total({required bool arm, required String general,
+      required Map<String, String> zonas}) async {
+    final estados = {_maestra: general, ...zonas};
+    final ordenes = <(String, Map<String, dynamic>)>[];
+    await _con((r) async {
+      if (r.method != 'POST') return _ok(estados[r.url.pathSegments.last] ?? 'off');
+      final cuerpo = jsonDecode(r.body) as Map<String, dynamic>;
+      ordenes.add((r.url.pathSegments.last, cuerpo));
+      final destino = cuerpo['entity_id'];
+      for (final id in destino == _maestra ? estados.keys.toList() : (destino as List).cast<String>()) {
+        estados[id] = arm ? 'arming' : 'disarmed';
+      }
+      return http.Response('[]', 200);
+    }, (c) async {
+      c.setStateForTest(AlarmStateData(state: parseState(general), lastChanged: DateTime.now()));
+      zonas.forEach((id, s) => c.onWsEntityForTest(id, _est(s)));
+      await c.applyZones([for (final z in kZones) z.entityId], arm: arm);
+    });
+    return ordenes;
+  }
+  Map<String, String> todas(String s) => {for (final z in kZones) z.entityId: s};
+
+  test('armado completo: una orden a la alarma general, con el código', () async {
+    expect((await total(arm: true, general: 'disarmed', zonas: todas('disarmed'))).toString(),
+        [('alarm_arm_away', {'entity_id': _maestra, 'code': '1234'})].toString());
+  });
+
+  test('armado completo con la general desfasada: solo las zonas que faltan', () async {
+    expect((await total(arm: true, general: 'armed_away',
+            zonas: {...todas('armed_away'), kZonaArriba: 'disarmed'})).toString(),
+        [('alarm_arm_away', {'entity_id': [kZonaArriba], 'code': '1234'})].toString());
+  });
+
+  test('desarmado total: una orden a la alarma general', () async {
+    expect((await total(arm: false, general: 'armed_away', zonas: todas('armed_away'))).toString(),
+        [('alarm_disarm', {'entity_id': _maestra, 'code': '1234'})].toString());
+  });
+
+  test('desarmado total con la general ya desarmada: desarma las zonas armadas', () async {
+    expect((await total(arm: false, general: 'disarmed',
+            zonas: {...todas('disarmed'), kZonaAbajo: 'armed_away'})).toString(),
+        [('alarm_disarm', {'entity_id': [kZonaAbajo], 'code': '1234'})].toString());
+  });
+
+  test('un timeout de 0 se trata como 1 segundo', () async {
+    await http.runWithClient(() async {
+      const cero = Config(url: 'https://x', token: 't', entityId: 'e', code: '', timeoutSeconds: 0);
+      expect((await HaService(cero).getState()).state, AlarmState.disarmed);
+    }, () => MockClient((_) async {
+      await Future.delayed(const Duration(milliseconds: 50));
+      return _ok('disarmed');
+    }));
   });
 
   test('un 401 avisa del token sin reintentar y conserva el último estado', () async {

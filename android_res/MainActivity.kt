@@ -1,4 +1,4 @@
-// Versión 2026.11.12
+// Versión 2026.12.4
 package es.fernandezbadia.alarmacasa
 
 import android.content.Intent
@@ -42,8 +42,7 @@ class MainActivity : FlutterActivity() {
         channel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "updateWidget" -> {
-                    AlarmWidget.updateAll(applicationContext)
-                    AlarmWidgetWide.updateAll(applicationContext)
+                    actualizarWidgets(applicationContext)
                     result.success(null)
                 }
                 "getLaunchAction" -> {

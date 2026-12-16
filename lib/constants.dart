@@ -1,10 +1,12 @@
-// Versión 2026.12.1
+// Versión 2026.12.4
 import 'package:material_ui/material_ui.dart';
 import 'models.dart';
 
 // ─── Constantes de configuración ─────────────────────────────
 // Versión 2026.11.12
 const kTimeoutSeconds = 5;   // Timeout REST por defecto
+const kTimeoutMin     = 1;   // Límites del timeout configurable
+const kTimeoutMax     = 60;
 const kPollSeconds    = 15;  // Sondeo REST sin WebSocket
 const kPollWsSeconds  = 30;  // Sondeo REST con WebSocket conectado
 const kMaxRetries     = 3;

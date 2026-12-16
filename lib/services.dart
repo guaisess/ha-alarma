@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -54,7 +54,8 @@ class HaService {
     'Content-Type':  'application/json',
   };
 
-  Duration get _timeout => Duration(seconds: config.timeoutSeconds);
+  Duration get _timeout => Duration(
+      seconds: config.timeoutSeconds.clamp(kTimeoutMin, kTimeoutMax)); // con 0 fallaría todo
 
   Future<AlarmStateData> getState() async {
     final uri = Uri.parse('${config.url}/api/states/${config.entityId}');
@@ -110,20 +111,22 @@ class HaService {
   }
 
   /// Arma o desarma zonas concretas en una sola llamada
-  Future<void> armZones(List<String> ids) => _call('alarm_arm_away',
-      config.code.isNotEmpty ? {'code': config.code} : {}, entityIds: ids);
-  Future<void> disarmZones(List<String> ids) =>
-      _call('alarm_disarm', {'code': config.code}, entityIds: ids);
+  Future<void> armZones(List<String> ids)    => _call('alarm_arm_away', entityIds: ids);
+  Future<void> disarmZones(List<String> ids) => _call('alarm_disarm',   entityIds: ids);
 
-  Future<void> disarm()  => _call('alarm_disarm',  {'code': config.code});
-  Future<void> armAway() => _call('alarm_arm_away', {});
-  Future<void> armHome() => _call('alarm_arm_home', {});
-  Future<void> armNight() => _call('alarm_arm_night', {});
-  Future<void> armCustomBypass() => _call('alarm_arm_custom_bypass', {});
+  Future<void> disarm()          => _call('alarm_disarm');
+  Future<void> armAway()         => _call('alarm_arm_away');
+  Future<void> armHome()         => _call('alarm_arm_home');
+  Future<void> armNight()        => _call('alarm_arm_night');
+  Future<void> armCustomBypass() => _call('alarm_arm_custom_bypass');
 
-  Future<void> _call(String service, Map<String, dynamic> extra, {List<String>? entityIds}) async {
+  /// Envía una orden a la alarma, siempre con el código si está configurado
+  Future<void> _call(String service, {List<String>? entityIds}) async {
     final uri  = Uri.parse('${config.url}/api/services/alarm_control_panel/$service');
-    final body = jsonEncode({'entity_id': entityIds ?? config.entityId, ...extra});
+    final body = jsonEncode({
+      'entity_id': entityIds ?? config.entityId,
+      if (config.code.isNotEmpty) 'code': config.code,
+    });
     final res  = await http.post(uri, headers: _headers, body: body).timeout(_timeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception('HTTP ${res.statusCode}');
@@ -473,17 +476,7 @@ class BackupService {
 class WidgetService {
   static const _channel = MethodChannel('es.fernandezbadia.alarmacasa/widget');
 
-  static const _labels = {
-    AlarmState.disarmed:   'Desarmada',
-    AlarmState.armedAway:  'Armada',
-    AlarmState.armedHome:  'Armada (Casa)',
-    AlarmState.armedNight: 'Armada (Noche)',
-    AlarmState.armedCustomBypass: 'Armada (Vacaciones)',
-    AlarmState.arming:     'Armando...',
-    AlarmState.pending:    'Entrada...',
-    AlarmState.triggered:  '¡ALARMA!',
-    AlarmState.unknown:    'Sin conexión',
-  };
+  static String _label(AlarmState s) => stateInfo[s]!['label'] as String;
 
   /// Acción pedida desde los botones del widget ('arm' / 'disarm') con la app
   /// cerrada; devuelve null si no hay ninguna.
@@ -509,7 +502,7 @@ class WidgetService {
       final hora = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('widget_state_label', partial ? 'Armada parcial' : _labels[state] ?? '—');
+      await prefs.setString('widget_state_label', partial ? 'Armada parcial' : _label(state));
       // El armado parcial usa el color naranja del modo Casa
       await prefs.setString('widget_state_key',
           partial ? AlarmState.armedHome.name : state.name);
@@ -532,7 +525,7 @@ class WidgetService {
       final prefs = await SharedPreferences.getInstance();
       // Solo la primera vez: si ya hay un estado guardado, no se pisa con "Sin conexión"
       if (prefs.containsKey('widget_state_key')) return;
-      await prefs.setString('widget_state_label', _labels[AlarmState.unknown] ?? 'Sin conexión');
+      await prefs.setString('widget_state_label', _label(AlarmState.unknown));
       await prefs.setString('widget_state_key',   'unknown');
       await prefs.setString('widget_updated_at',  '');
     } catch (e) {

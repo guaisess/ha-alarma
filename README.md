@@ -16,7 +16,7 @@ Desarrollada por **Alfredo Fernández Badía** · Bargas, Toledo · 2025
 - ✅ Distribución por Google Play (prueba interna); las actualizaciones las hace Play
 - ✅ Tema claro, oscuro o seguir al sistema
 - ✅ Vibración y beep al ejecutar acciones
-- ✅ Historial local de cambios de estado (últimos 50)
+- ✅ Historial local de cambios de estado (últimos 100)
 - ✅ Widget en la pantalla de inicio (2×2 y 2×1)
 - ✅ Notificaciones push via Firebase Cloud Messaging
 - ✅ Token y código almacenados cifrados (flutter_secure_storage)
@@ -24,42 +24,6 @@ Desarrollada por **Alfredo Fernández Badía** · Bargas, Toledo · 2025
 - ✅ Pull-to-refresh en pantalla principal
 - ✅ Reconexión automática WebSocket con backoff exponencial
 - ✅ Modos de armado adicionales: Casa, Noche, Vacaciones (configurable)
-
----
-
-## Estructura del proyecto
-
-```
-ha-alarma/
-├── .github/
-│   └── workflows/
-│       └── build.yml              # Compila el AAB firmado y lo sube a Play
-├── android_res/
-│   ├── layout/
-│   │   ├── alarm_widget.xml       # Layout widget 2×2
-│   │   └── alarm_widget_wide.xml  # Layout widget 2×1
-│   ├── xml/
-│   │   ├── alarm_widget_info.xml       # Metadatos widget 2×2
-│   │   └── alarm_widget_wide_info.xml  # Metadatos widget 2×1
-│   └── AlarmWidget.kt             # Receiver de ambos widgets
-├── assets/
-│   └── icon.png                   # Icono de la app (1024×1024)
-├── lib/
-│   ├── main.dart                  # Punto de entrada y AlarmApp
-│   ├── constants.dart             # Colores y constantes
-│   ├── models.dart                # Modelos de datos e historial
-│   ├── services.dart              # HaService, HaWebSocketService, StateCache, etc.
-│   ├── controller.dart            # AlarmController (ChangeNotifier)
-│   ├── widgets.dart               # Widgets reutilizables
-│   ├── firebase_options.dart      # Configuración Firebase (generado en CI)
-│   └── screens/
-│       ├── home_screen.dart       # Pantalla principal
-│       ├── config_screen.dart     # Configuración
-│       ├── history_screen.dart    # Historial de estados
-│       └── about_screen.dart      # Acerca de
-├── pubspec.yaml                   # Dependencias y versión
-└── README.md
-```
 
 ---
 
@@ -97,7 +61,8 @@ Al hacer `push` a `master` el workflow:
 4. Firma el paquete con la clave de subida (keystore)
 5. Genera el icono en todos los tamaños
 6. Ejecuta las pruebas y compila el **AAB** en modo release
-7. Crea un **GitHub Release** con el AAB y, si existe `PLAY_SERVICE_ACCOUNT_JSON`, lo sube a la **prueba interna** de Google Play
+7. Si existe `PLAY_SERVICE_ACCOUNT_JSON`, sube el AAB a la **prueba interna** de Google Play
+8. Crea un **GitHub Release** con el AAB (solo si la subida a Play no ha fallado)
 
 ---
 
@@ -111,7 +76,7 @@ Pulsa ⚙️ en cualquier momento para acceder a la configuración.
 | Token de acceso | Long-Lived Token de HA | `eyJhbGci...` |
 | Entity ID de la alarma | ID de la entidad Alarmo | `alarm_control_panel.alarmo` |
 | Código de desarmado | PIN de desarmado | `1234` |
-| Timeout de conexión | Segundos antes de error | `5` |
+| Timeout de conexión | Segundos antes de error (1-60) | `5` |
 | Nombre de este móvil | Nombre con el que se registra su token push en HA | `alfredo` |
 | Tema | Claro / Oscuro / Sistema | Sistema |
 
@@ -198,25 +163,6 @@ automation:
 
 ---
 
-## Dependencias principales
-
-| Paquete | Versión | Uso |
-|---|---|---|
-| `http` | ^1.2.0 | API REST de HA |
-| `shared_preferences` | ^2.2.2 | Configuración local |
-| `flutter_secure_storage` | ^9.2.2 | Token y código cifrados |
-| `package_info_plus` | ^8.0.0 | Versión instalada |
-| `path_provider` | ^2.1.2 | Ruta de almacenamiento |
-| `permission_handler` | ^11.3.0 | Permisos Android |
-| `firebase_core` | ^3.6.0 | Firebase base |
-| `firebase_messaging` | ^15.1.3 | Notificaciones push |
-| `flutter_local_notifications` | ^17.2.2 | Notificaciones locales |
-| `vibration` | ^3.1.0 | Feedback háptico |
-| `intl` | ^0.19.0 | Formato de fechas |
-| `flutter_launcher_icons` | ^0.13.1 | Generación del icono |
-
----
-
 ## Instalación
 
 1. Pide que te añadan como tester en la prueba interna de Google Play (con tu correo de Google)
@@ -233,6 +179,12 @@ Uso personal. Todos los derechos reservados © Alfredo Fernández Badía, 2025.
 ---
 
 ## 📋 Historial de versiones
+
+### v2026.12.4
+- 🔑 Todos los botones de armado envían el código si está configurado (antes solo el armado por zonas)
+- ⏱️ El timeout de conexión se limita a 1-60 segundos; con 0 fallaban todas las consultas
+- 🏷️ Los sensores se llaman igual en toda la app
+- 🔧 La compilación sube a Google Play antes de crear el release de GitHub
 
 ### v2026.12.3
 - ⚠️ Sin conexión (o con el token caducado) se avisa junto al último estado conocido y su antigüedad, en vez de mostrarlo como actual

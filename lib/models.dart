@@ -1,4 +1,4 @@
-// Versión 2026.12.3
+// Versión 2026.12.4
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,6 +82,15 @@ class ZoneOption {
   });
 }
 
+/// Nombre legible de un sensor: el de HA o, si no se conoce, uno sacado de su ID
+String sensorName(String id, Map<String, String> names) {
+  final n = names[id];
+  if (n != null && n.isNotEmpty) return n;
+  return id.split('.').last.split('_')
+      .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
+      .join(' ');
+}
+
 class ZoneData {
   final ZoneDef    def;
   final AlarmState state;
@@ -97,31 +106,8 @@ class ZoneData {
 }
 
 // ─── Tema ─────────────────────────────────────────────────────
-enum AppThemeMode { system, light, dark }
-
-AppThemeMode themeFromString(String? s) {
-  switch (s) {
-    case 'light':  return AppThemeMode.light;
-    case 'dark':   return AppThemeMode.dark;
-    default:       return AppThemeMode.system;
-  }
-}
-
-String themeToString(AppThemeMode m) {
-  switch (m) {
-    case AppThemeMode.light:  return 'light';
-    case AppThemeMode.dark:   return 'dark';
-    case AppThemeMode.system: return 'system';
-  }
-}
-
-ThemeMode toFlutterThemeMode(AppThemeMode m) {
-  switch (m) {
-    case AppThemeMode.light:  return ThemeMode.light;
-    case AppThemeMode.dark:   return ThemeMode.dark;
-    case AppThemeMode.system: return ThemeMode.system;
-  }
-}
+/// Tema guardado en preferencias (por nombre); sin valor válido, el del sistema
+ThemeMode themeFromString(String? s) => ThemeMode.values.asNameMap()[s] ?? ThemeMode.system;
 
 // ─── Config ───────────────────────────────────────────────────
 class Config {
