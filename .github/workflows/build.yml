@@ -1,10 +1,10 @@
-# Versión 2026.11.17
+# Versión 2026.12.2
 # Compila la app como paquete AAB firmado para Google Play (ya no se publica APK suelto).
 name: Build AAB (Google Play)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ master ]
     # Cambios solo de documentación no recompilan la app
     paths-ignore:
       - 'docs/**'

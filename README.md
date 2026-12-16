@@ -89,7 +89,7 @@ Ve a tu repositorio → **Settings → Secrets and variables → Actions** y añ
 
 ### Proceso de compilación
 
-Al hacer `push` a `main` el workflow:
+Al hacer `push` a `master` el workflow:
 
 1. Genera la estructura Android con `flutter create`
 2. Parchea `AndroidManifest.xml` (permisos, label, widgets)
@@ -233,6 +233,9 @@ Uso personal. Todos los derechos reservados © Alfredo Fernández Badía, 2025.
 ---
 
 ## 📋 Historial de versiones
+
+### v2026.12.2
+- 🔧 La compilación automática se activa con `push` a `master`, la rama principal actual (antes `main`)
 
 ### v2026.12.1
 - Botones de armado: Completo, Sin arriba, Sin abajo y Sin las dos (solo perímetro)
