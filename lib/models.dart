@@ -1,4 +1,4 @@
-// Versión 2026.12.1
+// Versión 2026.12.3
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -52,7 +52,8 @@ class AlarmStateData {
   };
 
   factory AlarmStateData.fromJson(Map<String, dynamic> json) => AlarmStateData(
-    state:       parseState(json['state'] as String),
+    // Se guarda con el nombre del enum (armedAway), no con el de HA (armed_away)
+    state:       AlarmState.values.asNameMap()[json['state']] ?? AlarmState.unknown,
     lastChanged: DateTime.parse(json['lastChanged'] as String),
     delay:       json['delay'] as int?,
     openSensors: (json['openSensors'] as List?)?.cast<String>() ?? [],
@@ -145,10 +146,12 @@ class Config {
     return c.length > 30 ? c.substring(0, 30) : c;
   }
 
-  bool get isValid => url.isNotEmpty && token.isNotEmpty && entityId.isNotEmpty;
+  bool get isValid =>
+      url.isNotEmpty && token.isNotEmpty && entityId.isNotEmpty && urlError == null;
 
-  /// La app solo admite conexiones cifradas: Android bloquea http:// y el fallo
-  /// llega como un error técnico confuso. Devuelve el motivo o null si es válida.
+  /// La app solo admite conexiones cifradas. Ni Flutter ni Android bloquean http://
+  /// aquí: sin esta comprobación el token viajaría en claro.
+  /// Devuelve el motivo o null si es válida.
   String? get urlError {
     if (url.isEmpty) return null; // la falta de URL ya la cubre isValid
     if (!url.toLowerCase().startsWith('https://')) return 'La URL debe empezar por https://';
@@ -179,6 +182,13 @@ class Config {
   }
 
   Future<void> save() async {
+    // Las credenciales van antes que la URL: si algo falla a medias, el token
+    // anterior nunca queda asociado a un servidor nuevo. Vacío = borrar.
+    const secure = FlutterSecureStorage();
+    for (final (clave, valor) in [('ha_token', token), ('ha_code', code)]) {
+      valor.isEmpty ? await secure.delete(key: clave) : await secure.write(key: clave, value: valor);
+    }
+
     final p = await SharedPreferences.getInstance();
     await p.setString('ha_url',       url);
     await p.setString('ha_entity',    entityId);
@@ -186,10 +196,6 @@ class Config {
     await p.setInt('ha_timeout',      timeoutSeconds);
     await p.setBool('show_arm_modes', showArmModes);
     await p.setString('device_name',  deviceName);
-
-    final secure = const FlutterSecureStorage();
-    if (token.isNotEmpty) await secure.write(key: 'ha_token', value: token);
-    if (code.isNotEmpty) await secure.write(key: 'ha_code', value: code);
 
     if (p.containsKey('ha_token')) await p.remove('ha_token');
     if (p.containsKey('ha_code'))  await p.remove('ha_code');
@@ -271,6 +277,10 @@ class HistoryService {
             state: e.state, timestamp: e.timestamp, zone: e.zone, robot: true);
         await _guardar(await SharedPreferences.getInstance(), entries);
       });
+
+  /// Sustituye todo el historial (al restaurar una copia)
+  static Future<void> replace(List<HistoryEntry> entries) => _serie(() async =>
+      _guardar(await SharedPreferences.getInstance(), entries.take(_maxSize).toList()));
 
   static Future<void> clear() => _serie(() async {
         final prefs = await SharedPreferences.getInstance();

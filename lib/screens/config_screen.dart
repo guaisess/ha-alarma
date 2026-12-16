@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.3
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // Versión 2026.11.12
@@ -25,6 +25,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   bool         _obscureToken = true, _obscureCode = true;
   bool         _saving = false, _testing = false;
+  bool         _cargada = false; // guardar antes de cargar borraría token y código
   bool         _showArmModes = false;
   String?      _testResult;
   AppThemeMode _selectedTheme = AppThemeMode.system;
@@ -33,7 +34,9 @@ class _ConfigScreenState extends State<ConfigScreen> {
   void initState() {
     super.initState();
     Config.load().then((c) {
+      if (!mounted) return;
       setState(() {
+        _cargada = true;
         _urlCtrl.text       = c.url;
         _tokenCtrl.text     = c.token;
         _entityCtrl.text    = c.entityId;
@@ -207,13 +210,15 @@ class _ConfigScreenState extends State<ConfigScreen> {
               duration: Duration(seconds: 3),
             ),
           );
-          // Recargar configuración
-          await Future.delayed(const Duration(seconds: 1));
-          Navigator.pop(context);
+          // true: la pantalla principal recarga la configuración restaurada
+          final prefs = await SharedPreferences.getInstance();
+          if (!mounted) return;
+          AlarmApp.of(context)?.setTheme(themeFromString(prefs.getString('app_theme')));
+          Navigator.pop(context, true);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('❌ Error al restaurar el backup'),
+              content: Text('❌ Copia no válida (o su URL no es https://). No se ha cambiado nada'),
               backgroundColor: kRed,
             ),
           );
@@ -483,7 +488,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
           SizedBox(
             width: double.infinity, height: 54,
             child: ElevatedButton.icon(
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || !_cargada ? null : _save,
               icon: _saving
                   ? const SizedBox(width: 18, height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))

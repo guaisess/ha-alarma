@@ -1,4 +1,4 @@
-// Versión 2026.11.17
+// Versión 2026.12.3
 // Pruebas de modelos: estados, zonas, configuración e historial (serialización)
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +49,13 @@ void main() {
       expect(copia.delay, 30);
       expect(copia.openSensors, ['binary_sensor.puerta']);
     });
+
+    test('toJson/fromJson conserva cualquier estado', () {
+      for (final s in AlarmState.values) {
+        final d = AlarmStateData(state: s, lastChanged: DateTime(2026));
+        expect(AlarmStateData.fromJson(d.toJson()).state, s);
+      }
+    });
   });
 
   group('ZoneData.canArm', () {
@@ -79,8 +86,9 @@ void main() {
       expect(con('').urlError, isNull); // lo cubre isValid
     });
 
-    test('isValid exige url, token y entidad', () {
-      const base = Config(url: 'http://x', token: 't', entityId: 'e', code: '');
+    test('isValid exige url https, token y entidad', () {
+      expect(const Config(url: 'http://x', token: 't', entityId: 'e', code: '').isValid, isFalse);
+      const base = Config(url: 'https://x', token: 't', entityId: 'e', code: '');
       expect(base.isValid, isTrue);
       expect(const Config(url: '', token: 't', entityId: 'e', code: '').isValid, isFalse);
     });

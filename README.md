@@ -234,6 +234,14 @@ Uso personal. Todos los derechos reservados © Alfredo Fernández Badía, 2025.
 
 ## 📋 Historial de versiones
 
+### v2026.12.3
+- ⚠️ Sin conexión (o con el token caducado) se avisa junto al último estado conocido y su antigüedad, en vez de mostrarlo como actual
+- 💾 El último estado guardado se lee bien con la alarma armada (antes salía "Sin conexión")
+- 🔑 Al dejar vacío el código o el token y guardar, se borran de verdad
+- 📥 Importar una copia: se valida entera antes de cambiar nada y se aplica al momento, sin reiniciar la app
+- 🔒 Una URL sin `https://` ya no se usa nunca, tampoco si llega en una copia
+- 🗺️ Una respuesta lenta ya no tapa un aviso más nuevo; si no se puede comprobar una orden, se dice en vez de darla por fallida
+
 ### v2026.12.2
 - 🔧 La compilación automática se activa con `push` a `master`, la rama principal actual (antes `main`)
 

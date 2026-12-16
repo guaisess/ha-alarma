@@ -1,4 +1,4 @@
-// Versión 2026.12.1
+// Versión 2026.12.3
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -36,6 +36,14 @@ List<String> sensorsFromAttr(dynamic raw) {
   return const [];
 }
 
+/// Respuesta de HA distinta de la esperada (401 = token no válido)
+class HaHttpException implements Exception {
+  final int statusCode;
+  const HaHttpException(this.statusCode);
+  @override
+  String toString() => 'HTTP $statusCode';
+}
+
 // ─── Servicio Home Assistant ──────────────────────────────────
 class HaService {
   final Config config;
@@ -51,7 +59,7 @@ class HaService {
   Future<AlarmStateData> getState() async {
     final uri = Uri.parse('${config.url}/api/states/${config.entityId}');
     final res = await http.get(uri, headers: _headers).timeout(_timeout);
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    if (res.statusCode != 200) throw HaHttpException(res.statusCode);
 
     return parseStateData(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -320,18 +328,21 @@ class StateCache {
   static Future<void> save(AlarmStateData data) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_key, jsonEncode(data.toJson()));
+      await prefs.setString(_key, jsonEncode(
+          {...data.toJson(), 'leido': DateTime.now().toIso8601String()}));
     } catch (e) {
       debugPrint('[Cache] Error saving: $e');
     }
   }
 
-  static Future<AlarmStateData?> load() async {
+  /// Último estado guardado y cuándo se leyó de HA (null en cachés antiguas)
+  static Future<(AlarmStateData, DateTime?)?> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
       if (raw == null) return null;
-      return AlarmStateData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      return (AlarmStateData.fromJson(json), DateTime.tryParse(json['leido'] as String? ?? ''));
     } catch (e) {
       debugPrint('[Cache] Error loading: $e');
       return null;
@@ -391,42 +402,35 @@ class BackupService {
     return jsonEncode(backup);
   }
 
+  /// Restaura una copia. Se valida entera antes de escribir nada: si algo no es
+  /// correcto devuelve false y la configuración actual queda intacta.
   static Future<bool> import(String jsonString) async {
     try {
-      final data = jsonDecode(jsonString) as Map<String, dynamic>;
+      final data   = jsonDecode(jsonString) as Map<String, dynamic>;
       final config = data['config'] as Map<String, dynamic>? ?? {};
-
-      final prefs = await SharedPreferences.getInstance();
-      final secure = const FlutterSecureStorage();
+      final actual = await Config.load();
 
       // Si la copia cambia la URL y no trae sus propias credenciales, se borran las actuales:
       // así un fichero manipulado no puede enviar el token a otro servidor
-      final urlNueva = config['url']?.toString();
-      if (urlNueva != null && urlNueva != (prefs.getString('ha_url') ?? '')) {
-        if (config['token'] == null) await secure.delete(key: 'ha_token');
-        if (config['code'] == null)  await secure.delete(key: 'ha_code');
-      }
+      final url = config['url']?.toString().trim().replaceAll(RegExp(r'/$'), '') ?? actual.url;
+      final mismaUrl = url == actual.url;
+      final nueva = Config(
+        url:            url,
+        token:          config['token']?.toString() ?? (mismaUrl ? actual.token : ''),
+        entityId:       config['entity']?.toString() ?? actual.entityId,
+        code:           config['code']?.toString() ?? (mismaUrl ? actual.code : ''),
+        timeoutSeconds: (config['timeout'] as num?)?.toInt() ?? actual.timeoutSeconds,
+        showArmModes:   config['showArmModes'] as bool? ?? actual.showArmModes,
+        deviceName:     Config.cleanDeviceName(config['deviceName'] as String? ?? actual.deviceName),
+      );
+      if (nueva.urlError != null) throw FormatException(nueva.urlError!);
+      final tema = config['theme'] as String?;
+      final historial = (data['history'] as List?)
+          ?.map((e) => HistoryEntry.fromJson(e as Map<String, dynamic>)).toList();
 
-      if (config['url'] != null) await prefs.setString('ha_url', config['url'].toString());
-      if (config['token'] != null) await secure.write(key: 'ha_token', value: config['token'].toString());
-      if (config['entity'] != null) await prefs.setString('ha_entity', config['entity'].toString());
-      if (config['code'] != null) await secure.write(key: 'ha_code', value: config['code'].toString());
-      if (config['timeout'] != null) await prefs.setInt('ha_timeout', (config['timeout'] as num).toInt());
-      if (config['deviceName'] is String) await prefs.setString('device_name', config['deviceName']);
-      if (config['showArmModes'] is bool) await prefs.setBool('show_arm_modes', config['showArmModes']);
-      if (config['theme'] != null) await prefs.setString('app_theme', config['theme'].toString());
-
-      if (data['history'] is List) {
-        final history = (data['history'] as List)
-            .map((e) => jsonEncode(e))
-            .toList()
-            .cast<String>();
-        await prefs.setStringList('alarm_history', history);
-      }
-
-      if (prefs.containsKey('ha_token')) await prefs.remove('ha_token');
-      if (prefs.containsKey('ha_code'))  await prefs.remove('ha_code');
-
+      await nueva.save();
+      if (tema != null) await (await SharedPreferences.getInstance()).setString('app_theme', tema);
+      if (historial != null) await HistoryService.replace(historial);
       return true;
     } catch (e) {
       debugPrint('[Backup] Import error: $e');

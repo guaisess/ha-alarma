@@ -1,4 +1,4 @@
-// Versión 2026.12.1
+// Versión 2026.12.3
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -372,7 +372,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? const Center(
               child: CircularProgressIndicator(strokeWidth: 2, color: kBlue))
           : !(c.config?.isValid ?? false)
-              ? NoConfigWidget(onConfig: _goConfig)
+              ? NoConfigWidget(onConfig: _goConfig, motivo: c.config?.urlError)
               : RefreshIndicator(
                   onRefresh: c.refresh,
                   color: kBlue,
@@ -417,6 +417,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     color: color,
                                     fontSize: 22,
                                     fontWeight: FontWeight.bold)),
+                          // Con un estado antiguo en pantalla hay que decir que puede no ser el actual
+                          if (c.error != null && data != null) ...[
+                            const SizedBox(height: 6),
+                            Text('⚠️ ${c.error} · último estado conocido',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    color: kRed,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold)),
+                          ],
                           if (c.lastFetch != null) ...[
                             const SizedBox(height: 6),
                             Text(c.lastFetchLabel(),

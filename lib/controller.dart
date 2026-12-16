@@ -1,4 +1,4 @@
-// Versión 2026.12.1
+// Versión 2026.12.3
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
@@ -10,7 +10,7 @@ class AlarmController extends ChangeNotifier {
   AlarmStateData?  _stateData;
   DateTime?        _lastFetch;
   bool             _loading        = true;
-  bool             _refreshing     = false;
+  Config?          _refrescando;   // configuración con la que hay un sondeo en curso
   bool             _actionBusy     = false;
   bool             _wsConnected    = false;
   String?          _error;
@@ -18,6 +18,16 @@ class AlarmController extends ChangeNotifier {
   Map<String, String> _sensorNames = {};            // entidad -> nombre legible
   DateTime? _nombresReintento;                      // próximo reintento de nombres fallidos
   String? _aviso;                                   // mensaje único para la pantalla
+
+  // Orden de lectura por entidad: cada evento WS y cada consulta REST toma un turno
+  // al empezar, y una respuesta lenta no pisa un dato con turno posterior
+  int _turno = 0;
+  final Map<String, int> _turnos = {};
+  bool _aceptar(String id, int turno) {
+    if (turno < (_turnos[id] ?? 0)) return false;
+    _turnos[id] = turno;
+    return true;
+  }
 
   HaWebSocketService? _ws;
   Timer?  _pollTimer;
@@ -188,7 +198,9 @@ class AlarmController extends ChangeNotifier {
   Future<void> init() async {
     _config = await Config.load();
     if (_config!.isValid) {
-      _stateData = await StateCache.load();
+      final cache = await StateCache.load();
+      _stateData = cache?.$1;
+      _lastFetch = cache?.$2;
       _loading = false;
       notifyListeners();
 
@@ -219,6 +231,7 @@ class AlarmController extends ChangeNotifier {
 
   /// Enruta un evento del WebSocket: alarma maestra o zona/marca de robot
   void _onWsEntity(String id, Map<String, dynamic> s) {
+    _aceptar(id, ++_turno);
     if (id == _config?.entityId) {
       _onWsState(parseStateData(s));
       return;
@@ -240,8 +253,12 @@ class AlarmController extends ChangeNotifier {
 
   Future<void> _refreshZones() async {
     if (_config == null || !_config!.isValid) return;
+    final cfg   = _config!;
+    final turno = ++_turno;
+    final nuevo = await HaService(cfg).getZoneStates();
+    if (!identical(cfg, _config)) return; // se cambió la configuración mientras tanto
+    nuevo.removeWhere((id, _) => !_aceptar(id, turno));
     final antes = _zoneRaw;
-    final nuevo = await HaService(_config!).getZoneStates();
     _zoneRaw = {...antes, ...nuevo}; // si una petición falla, se conserva lo anterior
     for (final e in nuevo.entries) {
       _registrarZona(e.key, antes[e.key], e.value);
@@ -274,15 +291,22 @@ class AlarmController extends ChangeNotifier {
         arm ? await svc.armZones(pendientes) : await svc.disarmZones(pendientes);
       }
     }
+    final desde = ++_turno;
     await _esperarYRefrescar();
-    _comprobar(ids, arm: arm);
+    _comprobar(ids, arm: arm, desde: desde);
   });
 
-  /// HA responde "correcto" aunque Alarmo rechace la orden: se mira el resultado
-  void _comprobar(List<String> ids, {required bool arm}) {
+  /// HA responde "correcto" aunque Alarmo rechace la orden: se mira el resultado.
+  /// Una zona sin lectura posterior a la orden (turno `desde`) no se da por fallida.
+  void _comprobar(List<String> ids, {required bool arm, required int desde}) {
     final fallidas = zones.where((z) => ids.contains(z.def.entityId) &&
         (arm ? z.state == AlarmState.disarmed : z.state != AlarmState.disarmed)).toList();
     if (fallidas.isEmpty) return;
+    final sinLeer = fallidas.where((z) => (_turnos[z.def.entityId] ?? 0) < desde);
+    if (sinLeer.isNotEmpty) {
+      throw StateError('Orden enviada, pero no se pudo comprobar: '
+          '${sinLeer.map((z) => z.def.label).join(', ')}');
+    }
     final nombres = fallidas.map((z) => z.def.label).join(', ');
     final abiertos = {for (final z in fallidas) ...z.openSensors}
         .map((i) => _sensorNames[i]?.isNotEmpty == true ? _sensorNames[i]! : i)
@@ -338,32 +362,38 @@ class AlarmController extends ChangeNotifier {
   Future<void> refresh() => _refresh();
 
   Future<void> _refresh() async {
-    if (_config == null || !_config!.isValid || _refreshing) return;
-    _refreshing = true;
+    final cfg = _config;
+    if (cfg == null || !cfg.isValid || identical(_refrescando, cfg)) return;
+    _refrescando = cfg;
     try {
       const maxRetries = kMaxRetries;
       int delay = 1;
       for (int attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          final data = await HaService(_config!).getState();
-          if (_stateData?.state != data.state) {
-            HistoryService.add(data.state);
+          final turno = ++_turno;
+          final data  = await HaService(cfg).getState();
+          if (!identical(cfg, _config)) return; // se cambió la configuración mientras tanto
+          if (_aceptar(cfg.entityId, turno)) {
+            if (_stateData?.state != data.state) HistoryService.add(data.state);
+            _stateData = data;
+            StateCache.save(data);
           }
-          _stateData = data;
           _lastFetch = DateTime.now();
           _loading   = false;
           _error     = null;
           _updateCountdownTimer(viewData);
           _pushWidget();
-          StateCache.save(data);
           notifyListeners();
           _refreshZones();
           return;
         } catch (e) {
-          if (attempt == maxRetries) {
-            _error = _config!.urlError ?? 'Sin conexión';
+          if (!identical(cfg, _config)) return;
+          final tokenMalo = e is HaHttpException && e.statusCode == 401;
+          if (tokenMalo || attempt == maxRetries) {
+            _error = tokenMalo ? 'Token no válido' : 'Sin conexión';
             _loading = false;
             notifyListeners();
+            return; // con un token malo, reintentar no sirve
           } else {
             await Future.delayed(Duration(seconds: delay));
             delay *= 2;
@@ -371,7 +401,7 @@ class AlarmController extends ChangeNotifier {
         }
       }
     } finally {
-      _refreshing = false;
+      if (identical(_refrescando, cfg)) _refrescando = null;
     }
   }
 
@@ -401,6 +431,14 @@ class AlarmController extends ChangeNotifier {
     FcmRegistrationService.sync(); // por si cambió el nombre del dispositivo
     await _ws?.disconnect();
     _wsConnected = false;
+    // Lo que se sabía puede ser de otro servidor o entidad: se empieza de cero
+    _stateData = null;
+    _lastFetch = null;
+    _error = null;
+    _zoneRaw = {};
+    _turnos.clear();
+    _loading = _config!.isValid;
+    notifyListeners();
     if (_config!.isValid) {
       _ensureWs();
       _lastFetchTimer ??= Timer.periodic(
@@ -421,7 +459,9 @@ class AlarmController extends ChangeNotifier {
     if (secs < 5)  return 'Ahora mismo';
     if (secs < 60) return 'Hace ${secs}s';
     final mins = secs ~/ 60;
-    return 'Hace ${mins}min';
+    if (mins < 60) return 'Hace ${mins}min';
+    if (mins < 24 * 60) return 'Hace ${mins ~/ 60}h';
+    return 'Hace ${mins ~/ (24 * 60)}d';
   }
 
   @override

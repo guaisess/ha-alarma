@@ -1,4 +1,4 @@
-// Versión 2026.12.1
+// Versión 2026.12.3
 import 'package:material_ui/material_ui.dart';
 import 'constants.dart';
 import 'models.dart';
@@ -102,7 +102,8 @@ class OpenSensorsWarning extends StatelessWidget {
 // ─── Sin configuración ────────────────────────────────────────
 class NoConfigWidget extends StatelessWidget {
   final VoidCallback onConfig;
-  const NoConfigWidget({super.key, required this.onConfig});
+  final String? motivo; // por qué no vale la configuración guardada
+  const NoConfigWidget({super.key, required this.onConfig, this.motivo});
 
   @override
   Widget build(BuildContext context) {
@@ -112,9 +113,9 @@ class NoConfigWidget extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.settings_suggest_outlined, color: kSubtext, size: 72),
           const SizedBox(height: 20),
-          const Text('Configura la conexión primero',
+          Text(motivo ?? 'Configura la conexión primero',
               textAlign: TextAlign.center,
-              style: TextStyle(color: kSubtext, fontSize: 16)),
+              style: const TextStyle(color: kSubtext, fontSize: 16)),
           const SizedBox(height: 24),
           ElevatedButton.icon(
             icon: const Icon(Icons.settings),
